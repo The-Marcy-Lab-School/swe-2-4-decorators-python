@@ -1,26 +1,24 @@
-# Closures and Decorators
+# Decorators
 
-Keep a value alive inside a function, and wrap a method so it refuses to run at the wrong moment.
+Wrap a function so extra code runs around it, and wrap a method so it refuses to run at the wrong moment.
 
-**Practicing:** closures, decorators, `@` syntax, wrapping a function, returning the wrapper, reusable refusal
+**Practicing:** decorators, `@` syntax, wrapping a function, returning the wrapper, reusable refusal, decorator factories, refusing by raising, testing a refusal
 
 - [AI Use on This Assignment](#ai-use-on-this-assignment)
 - [Setup](#setup)
 - [Before You Start](#before-you-start)
   - [Syntax to recognize](#syntax-to-recognize)
-  - [Look these up yourself](#look-these-up-yourself)
 - [From Scratch](#from-scratch)
   - [Question 1: `announce`](#question-1-announce)
-  - [Question 2: `make_surcharge`](#question-2-make_surcharge)
-  - [Question 3: `requires_paid`](#question-3-requires_paid)
-  - [Question 4: `count_calls`](#question-4-count_calls)
+  - [Question 2: `requires_paid`](#question-2-requires_paid)
+  - [Question 3: Testing the Collect Guard](#question-3-testing-the-collect-guard)
 - [Modify](#modify)
-  - [Question 5: `Reservation`](#question-5-reservation)
-  - [Question 6: `make_ride_numbers`](#question-6-make_ride_numbers)
-  - [Question 7: `audit`](#question-7-audit)
+  - [Question 4: `audit`](#question-4-audit)
+  - [Question 5: `Membership`](#question-5-membership)
+  - [Question 6: `Station`](#question-6-station)
 - [Debug](#debug)
-  - [Question 8: `timed`](#question-8-timed)
-  - [Question 9: `require_rentable`](#question-9-require_rentable)
+  - [Question 7: `logged`](#question-7-logged)
+  - [Question 8: `require_rentable`](#question-8-require_rentable)
 - [Submitting](#submitting)
 - [Good luck!](#good-luck)
 
@@ -34,7 +32,7 @@ producing it.
 
 For this assignment that means asking it why a wrapper can still reach a
 variable after the function around it has returned, or having it quiz you on
-what `@announce` does to the name `announce` is attached to until you can say
+what `@announce` does to the name of the function below it until you can say
 it without looking. Ask it a hundred questions — that is the whole point. What
 you do not do is ask it for the answer. Paste this at the start of a chat and
 it will hold for the rest of the conversation:
@@ -64,7 +62,7 @@ git checkout -b draft
 ```
 
 Run `pytest` to test the entire assignment. To run one question, pass part of
-its name: `pytest -k Bike`. Every push runs the tests on GitHub and reports
+its name: `pytest -k announce`. Every push runs the tests on GitHub and reports
 which ones passed in the **Actions** tab.
 
 Push before it is finished. Your instructor grades this against the rubric,
@@ -80,10 +78,7 @@ deactivate
 
 ## Before You Start
 
-Skim this section before you read the lessons, so you know what to look for in
-them. Classes, inheritance, properties and higher-order functions are all
-assumed here. The new material is the **closure** — a function that remembers —
-and the **decorator**, which is a closure wrapped around a function.
+Skim this section before you read the lessons, so you know what to look for in them. Classes, inheritance, properties, higher-order functions and closures are all assumed here. The new material is the **decorator**, a function that wraps another function so that extra code runs around it, and the decorator that **refuses**, which checks a rule before it lets the method it guards run.
 
 This assignment has three sections:
 
@@ -97,31 +92,25 @@ This assignment has three sections:
 Each question depends on one or more of these ideas. Part of the work is
 deciding which.
 
-| Idea | Lesson |
-| --- | --- |
-| A function defined inside another function keeps access to the outer function's variables, and keeps it after the outer function has returned. That is a **closure**, and it is why a built function can remember the value it was built with. | 2.7 |
-| Each call to the outer function makes a **new** closure with its own copy of those variables, so two functions built the same way never interfere. | 2.7 |
-| `nonlocal` is needed to **reassign** an enclosing function's variable from inside the inner one. Reading it needs nothing; assigning to it without `nonlocal` makes a new local and raises `UnboundLocalError`. | 2.7 |
-| A **decorator** is a function that takes a function and returns a replacement for it. `@announce` above a definition means `dock = announce(dock)`. | 2.7 |
-| The decorator must `return wrapper`. Forgetting it binds the name to `None`, and calling it raises `'NoneType' object is not callable`. | 2.7 |
-| The wrapper must `return func(...)`. Forgetting it makes every decorated function return `None`, with no error at all. | 2.7 |
-| A decorator on a **method** receives the instance as the wrapper's first argument, so the wrapper can read `self.status` before deciding whether to let the call through. | 2.7 |
-| A decorator is a **reusable refusal**. One decorator named for the rule it enforces beats the same `if` copied into every method, where forgetting it once lets an invalid change through silently. | 2.7 |
-| Raise **before** calling the method, so a refused call leaves the object exactly as it was. The order of those two lines is the whole guarantee. | 2.7 |
-| A **decorator factory** takes an argument and builds a decorator from it, so it is applied with parentheses: `@requires_status("paid")`. Missing them is legal Python that passes your method in as the argument. | 2.7 |
-| A decorated function reports the **wrapper's** name, so `dock.__name__` is `"wrapper"` once `@announce` is on it. `functools.wraps` copies the original's name and docstring onto the wrapper and fixes this. You will see it in real code and you are not asked to write it here. | 2.7 |
+| Idea                                                                                                                                                                                                                                                                               | Lesson              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| A function defined inside another function keeps access to the outer function's variables, and keeps it after the outer function has returned. That is a **closure**, and every decorator's wrapper is one: it keeps the function the decorator was given.                         | 2.6                 |
+| Each call to the outer function makes a **new** closure with its own copy of those variables, so two methods decorated the same way each get their own wrapper.                                                                                                                    | 2.6                 |
+| A **decorator** is a function that takes a function and returns a replacement for it. `@announce` above a definition means `dock = announce(dock)`.                                                                                                                                | 2.7                 |
+| The decorator must `return wrapper`. Forgetting it binds the name to `None`, and calling it raises `'NoneType' object is not callable`.                                                                                                                                            | 2.7                 |
+| The wrapper must `return func(...)`. Forgetting it makes every decorated function return `None`, with no error at all.                                                                                                                                                             | 2.7                 |
+| A decorator on a **method** receives the instance as the wrapper's first argument, so the wrapper can read `self.status` before deciding whether to let the call through.                                                                                                          | 2.7                 |
+| A decorator is a **reusable refusal**. One decorator named for the rule it enforces beats the same `if` copied into every method, where forgetting it once lets an invalid change through silently.                                                                                | 2.7                 |
+| Raise **before** calling the method, so a refused call leaves the object exactly as it was. The order of those two lines is the whole guarantee.                                                                                                                                   | 2.7                 |
+| A `ValueError` that is raised stops the function that raised it and every function that called it, unless one of those functions catches it with `try` and `except ValueError`.                                                                                                    | 1.5, 1.10           |
+| A **decorator factory** takes an argument and builds a decorator from it, so it is applied with parentheses: `@requires_status("paid")`. Missing them is legal Python that passes your method in as the argument.                                                                  | 2.7                 |
+| A decorated function reports the **wrapper's** name, so `dock.__name__` is `"wrapper"` once `@announce` is on it. `functools.wraps` copies the original's name and docstring onto the wrapper and fixes this. You will see it in real code and you are not asked to write it here. | 2.7 Advanced Topics |
 
 </details>
 
 ### Syntax to recognize
 
 ```python
-def make_surcharge(amount):          # a closure
-    def add(price):
-        return price + amount        # reads the outer variable
-    return add                       # returns the function, does not call it
-
-
 def announce(func):                  # a decorator
     def wrapper(serial):
         print(f"calling {func.__name__}")
@@ -145,18 +134,21 @@ def dock(serial): ...
 @requires_status("paid")             # note the parentheses
 def check_in(self): ...
 
-def next_number():
-    nonlocal count                   # needed to reassign, not to read
-    count += 1
+
+try:
+    station.dock("A1")
+except ValueError as error:          # runs only if dock() raised a ValueError
+    print(error)                     # the message the error was raised with
+
+
+def test_checking_in_before_paying_is_refused():
+    maya = Reservation(1001, "Maya Rodriguez")
+
+    with pytest.raises(ValueError):      # the test fails unless the indented call raises ValueError
+        maya.check_in()
+
+    assert maya.status == "reserved"     # the refusal changed nothing
 ```
-
-### Look these up yourself
-
-- `nonlocal`. Two questions need it and no lesson walks through it. Read about
-  it on
-  [W3Schools](https://www.w3schools.com/python/ref_keyword_nonlocal.asp).
-- Setting an attribute on a function, as in `wrapper.calls = 0`. A function is
-  an object, so this works. One question depends on it.
 
 ## From Scratch
 
@@ -181,74 +173,28 @@ dock("A1")
 # returns: "A1 docked"
 ```
 
-The printed line is `calling ` followed by the function's name. Every function
-knows its own name as `__name__`, so you do not take it as an argument.
+**Requirements:**
 
-A decorator is a function that takes a function and returns a **replacement**
-for it. Yours needs three things:
-
-- An inner function, usually called `wrapper`, that does the extra work and then
-  calls the original.
-- `wrapper` must **return** what the original returned. Forgetting this makes
-  every decorated function return `None`.
-- `announce` must **return `wrapper`** itself, not call it.
-
-Every function this decorator wraps takes exactly one argument, so `wrapper`
-takes one too and passes it through. A test wraps a second one-argument function
-to check `announce` is not tied to `dock`.
+- The printed line is `calling ` followed by the function's name. Every function knows its own name as `__name__`, so `announce` does not take the name as an argument.
+- Calling the decorated function returns exactly what the original function returns.
+- `announce` works on any function that takes one argument, not only on `dock`. A test checks this by wrapping a second function.
 
 `@announce` above a definition is shorthand. It means `dock = announce(dock)` —
 the name `dock` is rebound to whatever `announce` gave back.
 
-### Question 2: `make_surcharge`
+### Question 2: `requires_paid`
 
-Boro Bikes charges a surcharge that differs by borough: 1.50 in Manhattan, 0.75
-in Brooklyn. Rather than passing the amount everywhere, build one function per
-borough, each already knowing its own amount.
+A rental moves through statuses: `"reserved"`, then `"paid"`, then `"collected"`. A bike may only be collected once it has been paid for, and a refused collection leaves the rental exactly as it was.
 
-Write `make_surcharge(amount)`, which returns a **function**. The function it
-returns takes a price and adds the surcharge.
+Write a decorator called `requires_paid` that refuses the call unless the rental's status is `"paid"`, and a class called `Rental` that uses it.
 
-```python
-manhattan = make_surcharge(1.50)
-brooklyn = make_surcharge(0.75)
-
-manhattan(10.00)                 # 11.5
-brooklyn(10.00)                  # 10.75
-manhattan(10.00)                 # 11.5 — still 1.50, it did not change
-```
-
-`make_surcharge` has returned long before `manhattan(10.00)` runs. Its local
-variable `amount` should be gone, and yet the inner function still reads it.
-
-That is a **closure**: an inner function keeps access to the variables of the
-function that built it, for as long as the inner function exists. Python keeps
-`amount` alive because something still refers to it.
-
-Each call to `make_surcharge` makes a **new** closure with its own `amount`, so
-`manhattan` and `brooklyn` never interfere. A test checks this.
-
-Return the inner function, do not call it. This is the idea every decorator in
-this assignment is built from — a decorator is a closure that happens to close
-over a function.
-
-### Question 3: `requires_paid`
-
-A rental moves through statuses: `"reserved"`, then `"paid"`, then
-`"collected"`. A bike may only be collected once it has been paid for. Right
-now nothing stops `collect()` running on an unpaid rental, and the fellow who
-wrote it is about to copy the same `if` into three more methods.
-
-Write a decorator `requires_paid` that refuses the call unless the rental's
-status is `"paid"`, and a class `Rental` that uses it.
-
-| Write | Does |
-| --- | --- |
-| `requires_paid` | A decorator. If the rental's status is not `"paid"`, raise `ValueError`. Otherwise run the method |
-| `Rental` | `__init__` takes a bike and starts at status `"reserved"`. `pay()` moves it to `"paid"`. `collect()` is decorated, and moves it to `"collected"` |
+| Write           | Does                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `requires_paid` | A decorator. If the rental's status is not `"paid"`, raise `ValueError`. Otherwise run the method                                                |
+| `Rental`        | `__init__` takes a bike and starts at status `"reserved"`. `pay()` moves it to `"paid"`. `collect()` is decorated, and moves it to `"collected"` |
 
 ```python
-rental = Rental(Bike("A1", "Grand Army", False))
+rental = Rental(Bike("A1", "Grand Army", needs_repair=False))
 rental.status                    # "reserved"
 
 rental.collect()                 # raises ValueError — not paid yet
@@ -256,9 +202,14 @@ rental.status                    # "reserved" — the method body never ran
 
 rental.pay()
 rental.status                    # "paid"
-rental.collect()
+rental.collect()                 # returns "A1 collected"
 rental.status                    # "collected"
 ```
+
+**Requirements:**
+
+- `Rental` stores the bike it was given in an attribute called `bike`.
+- `collect()` returns the bike's serial followed by ` collected`, such as `"A1 collected"`.
 
 **`Bike` is already written for you.**
 
@@ -273,132 +224,45 @@ rule it enforces, is the difference between a rule written once and the same
 `if` copied into every method that needs it — where forgetting it in one place
 lets an invalid change through silently.
 
-### Question 4: `count_calls`
+### Question 3: Testing the Collect Guard
 
-Operations keep running more often than anyone expects, and nobody can say how
-often. Write `count_calls`, a decorator that counts how many times the function
-it wraps has been called and makes the number readable.
+Your `Rental` from Question 2 refuses to collect an unpaid rental, and that refusal makes two promises:
 
-```python
-@count_calls
-def dock(serial):
-    return f"{serial} docked"
+1. `collect()` raises a `ValueError`
+2. afterwards the rental's status is still `"reserved"`
 
-dock.calls                       # 0 — before anything runs
-dock("A1")
-dock("A2")
-dock.calls                       # 2
-dock("A3")                       # still returns "A3 docked"
-dock.calls                       # 3
+A guard clause can keep the first promise and break the second. A guard clause that calls the method before it checks the status still raises the `ValueError`, but by then the rental reads `"collected"`, and a rider has been handed a bike that nobody paid for.
+
+Write two pytest tests that answer the questions "does a rental refuse to be collected before it is paid?" and "does a refused collection leave the status at `"reserved"`?" Write them in `my_tests/test_collect_guard.py`, which already imports `pytest`, `Bike` and `Rental` and names both tests for you.
+
+| Write                                                  | Does                                                                                                                                     |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_collecting_an_unpaid_rental_is_refused()`        | Makes a `Rental`, calls `collect()` without paying, and uses `pytest.raises(ValueError)` to check that the call raises a `ValueError`    |
+| `test_a_refused_collect_leaves_the_status_unchanged()` | Makes a `Rental`, calls `collect()` without paying inside `pytest.raises(ValueError)`, and asserts that its status is still `"reserved"` |
+
+If you are stuck, the last example in [Syntax to recognize](#syntax-to-recognize) is a test of the same kind, written for a different class.
+
+Run your tests with:
+
+```sh
+pytest my_tests
 ```
 
-The count lives in the closure, and `wrapper.calls` is how the outside reads it.
-Two decorated functions count separately.
+Both tests should pass once your `Rental` works. The assignment's own tests then check each of your tests twice: once against a rental that works, where it must pass, and once against a rental that breaks the promise it checks, where it must fail. The first test must fail against a rental whose `collect()` has no guard. The second test must fail against a rental whose guard calls `collect()` before it raises the `ValueError`, which is the mistake the first test cannot catch.
 
-Two things to work out:
-
-- **The count has to survive between calls.** A plain `count = count + 1` inside
-  `wrapper` raises `UnboundLocalError`, because assigning to a name makes it
-  local to `wrapper`. Look up the `nonlocal` keyword, or keep the count
-  somewhere that does not need reassigning.
-- **`wrapper.calls` has to be readable from outside.** A function is an object,
-  so you can set an attribute on it: `wrapper.calls = 0` before you return it,
-  and update it as you go.
-
-This is a closure and a decorator at the same time, which is the point — a
-decorator *is* a closure, and the thing it closes over is usually the function
-it wraps. Here it closes over a number as well.
+> Your tests go in `my_tests/` rather than `tests/` because `tests/` is replaced with the assignment's own tests when your work is graded, so anything you write there is lost.
 
 ## Modify
 
 Change the code already in `src/modify.py`.
 
-### Question 5: `Reservation`
+### Question 4: `audit`
 
-`Reservation` has three methods, and each one opens with the same two lines: a
-check on the status and a `raise`. The check is correct in all three. The
-problem is that it is written three times, so the fourth method someone adds
-will be the one that forgets it.
+Boro Bikes keeps an audit log. Every dock, release and repair prints one line when it starts and one line when it finishes, so staff can see which operations ran and whether each one finished.
 
-Replace the repeated check with decorators. `requires_status` is waiting in
-`src/modify.py` for you to finish.
+Each of the three functions in `src/modify.py` prints its own pair of lines around its real work, so the same two `print()` calls are copied three times. An operation added later needs a fourth copy, and an operation written without one is missing from the log with no error to say so. Finish the `audit` decorator in `src/modify.py` and put it on all three.
 
-When you are done:
-
-- `requires_status(status)` returns a decorator that refuses the call unless
-  `self.status` matches the status it was given.
-- `pay`, `check_in` and `refund` each carry one, and **none of them contains an
-  `if` or a `raise` any more**.
-- Every answer is what it is now.
-
-```python
-booking = Reservation("Ana")
-booking.status                   # "reserved"
-
-booking.check_in()               # raises ValueError — must be paid first
-booking.status                   # "reserved" — unchanged
-
-booking.pay()
-booking.status                   # "paid"
-booking.check_in()
-booking.status                   # "checked_in"
-
-Reservation("Ben").refund()      # raises ValueError — only a paid one refunds
-```
-
-`requires_status` takes an argument, so it is one layer deeper than the
-decorators you have written: a function that takes a status and returns a
-decorator, which then takes a method and returns a wrapper. It is applied as
-`@requires_status("paid")` — with parentheses, because calling it is what builds
-the decorator.
-
-That extra call is the whole difference, and missing the parentheses is the
-classic mistake: `@requires_status` with no call hands your method in as the
-*status*, and nothing raises until much later.
-
-Keep the error messages useful. A refusal should say which status was needed.
-
-### Question 6: `make_ride_numbers`
-
-`next_ride_number` issues ride numbers from a module-level counter. Two stations
-both call it, so their numbers interleave, and a test that runs after another
-test sees a counter that is already part-used.
-
-Rewrite it as `make_ride_numbers(start)`, which returns a function. Each call to
-`make_ride_numbers` gets its own counter.
-
-```python
-grand_army = make_ride_numbers(1)
-borough_hall = make_ride_numbers(500)
-
-grand_army()                     # 1
-grand_army()                     # 2
-borough_hall()                   # 500 — its own counter, untouched by the above
-grand_army()                     # 3
-```
-
-**Delete `next_ride_number` and the module-level `_counter` when you are done.**
-A test checks both are gone.
-
-The counter now lives in the closure, which means it is reachable only through
-the function that owns it. Nothing else in the program can reach in and change
-it, which is the same argument as a non-public attribute behind a property, made
-with a function instead of a class.
-
-You will need `nonlocal` to reassign a name from the enclosing function. Without
-it, `count = count + 1` makes `count` local to the inner function and raises
-`UnboundLocalError` on the read that comes first.
-
-### Question 7: `audit`
-
-Three operations each print the same pair of lines around their real work: one
-before, one after. The printing is identical in all three and has nothing to do
-with what any of them actually does.
-
-Finish the `audit` decorator in `src/modify.py` and put it on all three.
-
-When you are done each function's body is only its own work, and every answer
-is unchanged.
+When you are done, each function's body is only its own work, and every answer is unchanged.
 
 ```python
 dock("A1")
@@ -418,22 +282,101 @@ All three take one argument, so `wrapper` takes one and passes it through.
 The "after" line has to print **after** the function runs but the result still
 has to come back, so hold the result in a variable, print, then return it.
 
+### Question 5: `Membership`
+
+A Boro Bikes membership starts out `"pending"`. It becomes `"active"` once the first payment clears, and it can be `"cancelled"` only while it is active. A membership that is refused a change keeps the status it had.
+
+`Membership` in `src/modify.py` checks its status by hand at the top of both of its methods, and the two checks differ only in the status each one requires. A method added later needs another copy of the check, and a method written without one lets a membership change from the wrong status with no error. `requires_status`, above the class, is already written. It is a **decorator factory**: it takes the status a method requires and builds a decorator for that status.
+
+Use `requires_status` on `activate()` and `cancel()`, and delete the hand-written checks.
+
+When you are done:
+
+- `activate()` and `cancel()` each carry `@requires_status(...)`, and **neither contains an `if` or a `raise` any more**.
+- Every answer is what it is now, and each refusal still raises `ValueError`.
+
+```python
+member = Membership("Ana")
+member.status                    # "pending"
+
+member.cancel()                  # raises ValueError: cancel needs a membership that is active, not pending.
+member.status                    # "pending", unchanged
+
+member.activate()                # returns "Ana is active"
+member.cancel()                  # returns "Ana cancelled"
+```
+
+Read `requires_status` before you use it. It is one layer deeper than `requires_paid`: calling `requires_status("active")` returns a decorator, and that decorator then takes a method and returns a wrapper.
+
+### Question 6: `Station`
+
+A Boro Bikes station holds at most its capacity of bikes. Each night a van moves bikes from crowded stations to emptier ones. The van takes a bike out of its old station only after the new station has accepted it, so that a bike is never left out of every station (think about why that is...). After each move, the driver's screen shows one line: either where the bike went or why it stayed.
+
+**The code in `src/modify.py` breaks both of those rules when the new station is full.** It takes the bike out of its old station anyway, so the bike ends up in neither station, and the driver's screen says that the move happened. As you read the three pieces of code below, look for the point where the refusal gets lost.
+
+- `Station.dock()` adds a bike to a station. When the station is full, it refuses by printing a message and returning `None`.
+- `move_bike()` docks the bike at its new station, and then takes it out of its old station.
+- `van_report()` calls `move_bike()` and returns the line for the driver's screen.
+
+Here the van tries to move bike A1 from Grand Army to Borough Hall, which is already full:
+
+```python
+grand_army = Station("Grand Army", capacity=5)
+grand_army.dock("A1")
+borough_hall = Station("Borough Hall", capacity=1)
+borough_hall.dock("B7")
+
+van_report("A1", grand_army, borough_hall)
+# prints: Borough Hall is full.
+# returns: "A1 moved to Borough Hall."
+
+grand_army.bikes                 # []
+borough_hall.bikes               # ["B7"]
+```
+
+Step by step, this is what happened:
+
+1. `van_report()` called `move_bike()`, which called `borough_hall.dock("A1")`. Borough Hall is full, so `dock()` printed `Borough Hall is full.` and returned `None`.
+2. Nothing told `move_bike()` that the bike was refused, so `move_bike()` went on to its next line and took A1 out of Grand Army.
+3. Nothing told `van_report()` either, so it returned `"A1 moved to Borough Hall."`
+
+Bike A1 is now in neither station, and the driver's screen says that it moved.
+
+A refusal that raises a `ValueError` cannot be missed this way. A raised error stops the function that raised it, and then stops each function that called it, one after another, until one of them catches the error with `try` and `except`.
+
+Change `dock()` so that it refuses by raising a `ValueError` instead of printing. Then change `van_report()` so that it catches the error and returns the error's message for the driver's screen. Starting from the same two stations, the same move then gives:
+
+```python
+van_report("A1", grand_army, borough_hall)   # returns "Borough Hall is full."
+
+grand_army.bikes                             # ["A1"]
+borough_hall.bikes                           # ["B7"]
+```
+
+**Requirements:**
+
+- `dock()` raises a `ValueError` whose message is the one it prints now, such as `"Borough Hall is full."`, and it no longer prints anything.
+- `move_bike()` lets the `ValueError` reach its caller, so it must not catch the error itself.
+- `van_report()` still returns `"A1 moved to Borough Hall."` when a move happens.
+
 ## Debug
 
 Fix the code in `src/debug.py`.
 
-### Question 8: `timed`
+### Question 7: `logged`
 
-`@timed` prints its line, the function runs, and the caller gets `None`:
+A rental costs its hourly rate times the number of hours. Boro Bikes logs every price calculation, so `@logged` prints a line naming the function each time a price is worked out.
+
+**The decorator in `src/debug.py` loses every price.** `@logged` prints its line and the function runs, but the caller gets `None`:
 
 ```python
 rental_cost(3.00, 2)
-# prints: timed rental_cost
+# prints: logged rental_cost
 # returns: None     <- should be 6.00
 ```
 
 Nothing raises. The function ran, its line printed, and the answer vanished
-between the function and the caller. Fix `timed` in `src/debug.py`.
+between the function and the caller. Fix `logged` in `src/debug.py`.
 
 ```python
 rental_cost(3.00, 2)             # 6.0
@@ -451,10 +394,11 @@ empty report, somewhere that has nothing to do with the decorator.
 
 One word fixes it.
 
-### Question 9: `require_rentable`
+### Question 8: `require_rentable`
 
-`@require_rentable` guards `start()` so a trip cannot begin on a bike needing
-repair. The guard is written correctly. Calling the method does not work at all:
+A trip cannot start on a bike that needs repair. `@require_rentable` guards `start()` to enforce that rule, and `start()` sets the trip's `started` attribute to `True`.
+
+**The check inside `require_rentable` is written correctly, but calling `start()` fails for every trip, even one on a working bike:**
 
 ```python
 Trip("A1", needs_repair=False).start()
@@ -467,8 +411,8 @@ called is `start`. So what is `start` now?
 Fix `require_rentable` in `src/debug.py`.
 
 ```python
-Trip("A1", needs_repair=False).start()   # "A1 started"
-Trip("B7", needs_repair=True).start()    # raises ValueError
+Trip("A1", needs_repair=False).start()   # returns "A1 started"
+Trip("B7", needs_repair=True).start()    # raises ValueError, and started stays False
 ```
 
 `@require_rentable` means `start = require_rentable(start)`. Whatever
@@ -498,5 +442,4 @@ passed, then open a pull request to your instructor for feedback.
 
 ## Good luck!
 
-Every system you build from here is made of classes, so this is the
-assignment the rest of the module stands on. You got this!
+Every status rule in your project can be one decorator above the method it guards. You got this!

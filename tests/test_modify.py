@@ -67,127 +67,14 @@ def as_written(module, name, cls=None):
     return "\n".join(ast.unparse(stmt) for stmt in found.body)
 
 
-from modify import Reservation, audit, dock, make_ride_numbers, release, repair, requires_status
+from modify import Membership, Station, audit, dock, release, repair, requires_status, van_report, move_bike
+import modify
 
 
 TEST_SUITE_NAME = "Modify Tests"
 
 
 import pytest
-
-
-
-def test_the_happy_path_still_works():
-    """Reservation - reserved, then paid, then checked in"""
-    booking = Reservation("Ana")
-
-    assert booking.status == "reserved"
-    assert booking.pay() == "Ana paid"
-    assert booking.status == "paid"
-    assert booking.check_in() == "Ana checked in"
-    assert booking.status == "checked_in"
-
-
-def test_each_transition_still_refuses_from_the_wrong_status():
-    """Reservation - the three rules did not change"""
-    with pytest.raises(ValueError):
-        Reservation("Ana").check_in()
-    with pytest.raises(ValueError):
-        Reservation("Ben").refund()
-
-    paid = Reservation("Cal")
-    paid.pay()
-    with pytest.raises(ValueError):
-        paid.pay()
-
-
-def test_a_refused_call_leaves_the_status_alone():
-    """Reservation - the guard raises before the method body runs"""
-    booking = Reservation("Ana")
-
-    with pytest.raises(ValueError):
-        booking.check_in()
-
-    assert booking.status == "reserved"
-
-
-def test_refunding_a_paid_booking_works():
-    """Reservation - refund runs from paid"""
-    booking = Reservation("Ana")
-    booking.pay()
-
-    assert booking.refund() == "Ana refunded"
-    assert booking.status == "refunded"
-
-
-def test_the_checks_left_the_three_methods():
-    """Reservation - no method still carries its own status check"""
-    import modify
-
-    for name in ("pay", "check_in", "refund"):
-        body = as_written(modify, name, cls="Reservation")
-        assert "raise" not in body, \
-            f"{name} should not raise. @requires_status(...) does that now."
-        assert "self.status !=" not in body, \
-            f"{name} should not test the status. @requires_status(...) does that now."
-
-    assert callable(requires_status("paid")), \
-        "requires_status(status) returns a decorator, which is then applied to a method."
-
-
-def test_requires_status_works_on_a_class_it_never_saw():
-    """requires_status - it reads self.status, so any status-driven class can use it"""
-    class Loan:
-        def __init__(self):
-            self.status = "open"
-
-        @requires_status("closed")
-        def archive(self):
-            return "archived"
-
-    with pytest.raises(ValueError):
-        Loan().archive()
-
-
-import modify
-
-
-
-def test_the_numbers_start_where_they_were_asked_to():
-    """make_ride_numbers - the first call returns start"""
-    grand_army = make_ride_numbers(1)
-
-    assert grand_army() == 1
-    assert grand_army() == 2
-    assert grand_army() == 3
-
-
-def test_a_different_start_is_honored():
-    """make_ride_numbers - start is whatever it was built with"""
-    borough_hall = make_ride_numbers(500)
-
-    assert borough_hall() == 500
-    assert borough_hall() == 501
-
-
-def test_two_counters_do_not_share_a_number():
-    """make_ride_numbers - each closure owns its own count"""
-    grand_army = make_ride_numbers(1)
-    borough_hall = make_ride_numbers(500)
-
-    grand_army()
-    grand_army()
-
-    assert borough_hall() == 500, "Building a second counter must not see the first's."
-    assert grand_army() == 3
-
-
-def test_the_module_level_counter_is_gone():
-    """make_ride_numbers - nothing shared is left at module level"""
-    assert not hasattr(modify, "next_ride_number"), \
-        "Delete next_ride_number. make_ride_numbers replaces it."
-    assert not hasattr(modify, "_counter"), \
-        "Delete the module-level counter. The closure holds it now."
 
 
 def test_every_result_is_unchanged():
@@ -223,9 +110,119 @@ def test_audit_reads_the_name_off_the_function(capsys):
 
 def test_the_printing_left_the_three_bodies():
     """audit - each function's body is only its own work now"""
-    import modify
-
     for name in ("dock", "release", "repair"):
         body = as_written(modify, name)
         assert "print" not in body, \
             f"Take the printing out of {name} and put @audit on it instead."
+
+
+def test_a_membership_still_activates_and_cancels():
+    """Membership - pending, then active, then cancelled"""
+    member = Membership("Ana")
+
+    assert member.status == "pending"
+    assert member.activate() == "Ana is active"
+    assert member.status == "active"
+    assert member.cancel() == "Ana cancelled"
+    assert member.status == "cancelled"
+
+
+def test_each_method_still_refuses_from_the_wrong_status():
+    """Membership - the two rules did not change"""
+    with pytest.raises(ValueError):
+        Membership("Ana").cancel()
+
+    active = Membership("Ben")
+    active.activate()
+    with pytest.raises(ValueError):
+        active.activate()
+
+
+def test_a_refused_call_leaves_the_status_alone():
+    """Membership - the guard raises before the method body runs"""
+    member = Membership("Ana")
+
+    with pytest.raises(ValueError):
+        member.cancel()
+
+    assert member.status == "pending"
+
+
+def test_the_checks_left_the_two_methods():
+    """Membership - neither method still carries its own status check"""
+    for name in ("activate", "cancel"):
+        body = as_written(modify, name, cls="Membership")
+        assert "raise" not in body, \
+            f"{name} should not raise. @requires_status(...) does that now."
+        assert "self.status !=" not in body, \
+            f"{name} should not test the status. @requires_status(...) does that now."
+
+
+def test_a_full_station_refuses_by_raising():
+    """Station - dock raises ValueError when there is no free dock"""
+    station = Station("Borough Hall", capacity=1)
+    station.dock("A1")
+
+    with pytest.raises(ValueError):
+        station.dock("B7")
+
+
+def test_a_refused_dock_leaves_the_station_unchanged():
+    """Station - the refused bike is not added"""
+    station = Station("Borough Hall", capacity=1)
+    station.dock("A1")
+
+    with pytest.raises(ValueError):
+        station.dock("B7")
+
+    assert station.bikes == ["A1"]
+
+
+def test_dock_no_longer_prints():
+    """Station - the refusal is raised, not printed"""
+    body = as_written(modify, "dock", cls="Station")
+    assert "print" not in body, \
+        "dock should raise its refusal rather than print it."
+
+
+def test_a_station_with_room_still_docks():
+    """Station - an allowed dock still adds the bike"""
+    station = Station("Borough Hall", capacity=2)
+
+    assert station.dock("A1") == "A1"
+    assert station.bikes == ["A1"]
+
+
+def test_a_refused_move_leaves_the_bike_where_it_was():
+    """move_bike - a move to a full station loses no bike"""
+    grand_army = Station("Grand Army", capacity=5)
+    grand_army.dock("A1")
+    borough_hall = Station("Borough Hall", capacity=1)
+    borough_hall.dock("B7")
+
+    with pytest.raises(ValueError):
+        move_bike("A1", grand_army, borough_hall)
+
+    assert grand_army.bikes == ["A1"], "A refused move must leave the bike at its first station."
+    assert borough_hall.bikes == ["B7"]
+
+
+def test_the_van_report_says_why_a_move_was_refused():
+    """van_report - it returns the refusal's message instead of claiming the move happened"""
+    grand_army = Station("Grand Army", capacity=5)
+    grand_army.dock("A1")
+    borough_hall = Station("Borough Hall", capacity=1)
+    borough_hall.dock("B7")
+
+    assert van_report("A1", grand_army, borough_hall) == "Borough Hall is full."
+
+
+def test_the_van_report_still_reports_a_move():
+    """van_report - an allowed move reads as before"""
+    grand_army = Station("Grand Army", capacity=5)
+    grand_army.dock("A1")
+    borough_hall = Station("Borough Hall", capacity=5)
+
+    assert van_report("A1", grand_army, borough_hall) == "A1 moved to Borough Hall."
+    assert grand_army.bikes == []
+    assert borough_hall.bikes == ["A1"]

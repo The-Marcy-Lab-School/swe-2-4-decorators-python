@@ -1,30 +1,30 @@
-from debug import Trip, rental_cost, require_rentable, timed
+from debug import Trip, rental_cost, require_rentable, logged
 
 
 TEST_SUITE_NAME = "Debug Tests"
 
 
 def test_the_result_reaches_the_caller():
-    """timed - the wrapper returns what the function returned"""
+    """logged - the wrapper returns what the function returned"""
     assert rental_cost(3.00, 2) == 6.00
     assert rental_cost(4.50, 4) == 18.00
 
 
 def test_the_line_still_prints(capsys):
-    """timed - the printing was never the bug"""
+    """logged - the printing was never the bug"""
     rental_cost(3.00, 2)
 
-    assert "timed rental_cost" in capsys.readouterr().out
+    assert "logged rental_cost" in capsys.readouterr().out
 
 
-def test_timed_passes_arguments_through():
-    """timed - keyword arguments still arrive"""
+def test_logged_passes_arguments_through():
+    """logged - keyword arguments still arrive"""
     assert rental_cost(rate=3.00, hours=3) == 9.00
 
 
-def test_timed_works_on_another_function():
-    """timed - the fix is in the decorator, so anything it wraps returns properly"""
-    @timed
+def test_logged_works_on_another_function():
+    """logged - the fix is in the decorator, so anything it wraps returns properly"""
+    @logged
     def late_fee(per_hour, hours):
         return per_hour * hours
 
@@ -62,4 +62,12 @@ def test_the_guard_runs_before_the_method():
     with pytest.raises(ValueError):
         trip.start()
 
-    assert trip.needs_repair is True
+    assert trip.started is False, "Raise before calling the method, so a refused trip never starts."
+
+
+def test_an_allowed_trip_is_marked_started():
+    """require_rentable - the method body runs when the bike is rentable"""
+    trip = Trip("A1", needs_repair=False)
+    trip.start()
+
+    assert trip.started is True

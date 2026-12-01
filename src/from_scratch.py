@@ -20,17 +20,9 @@ def announce(func):
     pass
 
 
-def make_surcharge(amount):
-    pass
-
-
 def requires_paid(method):
     pass
 
 
 class Rental:
-    pass
-
-
-def count_calls(func):
     pass

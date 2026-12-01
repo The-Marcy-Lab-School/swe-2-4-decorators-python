@@ -1,4 +1,7 @@
-from from_scratch import Bike, Rental, announce, count_calls, make_surcharge, requires_paid
+import importlib.util
+from pathlib import Path
+
+from from_scratch import Bike, Rental, announce, requires_paid
 
 
 TEST_SUITE_NAME = "From Scratch Tests"
@@ -46,43 +49,12 @@ def test_announce_returns_a_function():
     assert decorated("A1") == "ok"
 
 
-def test_make_surcharge_returns_a_function():
-    """make_surcharge - it hands back a function, it does not add anything itself"""
-    manhattan = make_surcharge(1.50)
-
-    assert callable(manhattan), "Return the inner function, with no parentheses."
-
-
-def test_the_returned_function_adds_its_own_amount():
-    """make_surcharge - the closure remembers the amount it was built with"""
-    assert make_surcharge(1.50)(10.00) == 11.50
-    assert make_surcharge(0.75)(10.00) == 10.75
-
-
-def test_two_closures_do_not_share_an_amount():
-    """make_surcharge - each call builds a new closure with its own amount"""
-    manhattan = make_surcharge(1.50)
-    brooklyn = make_surcharge(0.75)
-
-    assert manhattan(10.00) == 11.50
-    assert brooklyn(10.00) == 10.75
-    assert manhattan(10.00) == 11.50, "Building the second one must not change the first."
-
-
-def test_the_amount_survives_after_make_surcharge_returned():
-    """make_surcharge - calling it later still works"""
-    add = make_surcharge(2.00)
-    prices = [1.00, 5.00, 10.00]
-
-    assert [add(price) for price in prices] == [3.00, 7.00, 12.00]
-
-
 import pytest
 
 
 
 def rental():
-    return Rental(Bike("A1", "Grand Army", False))
+    return Rental(Bike("A1", "Grand Army", needs_repair=False))
 
 
 def test_a_rental_starts_reserved():
@@ -141,52 +113,92 @@ def test_the_decorator_can_guard_any_method():
         Refund().refund()
 
 
-def test_a_decorated_function_starts_at_zero():
-    """count_calls - the count is readable before anything has run"""
-    @count_calls
-    def dock(serial):
-        return f"{serial} docked"
-
-    assert dock.calls == 0
+COLLECT_TESTS = Path(__file__).parent.parent / "my_tests" / "test_collect_guard.py"
 
 
-def test_the_count_rises_with_each_call():
-    """count_calls - the number survives between calls"""
-    @count_calls
-    def dock(serial):
-        return f"{serial} docked"
-
-    dock("A1")
-    dock("A2")
-
-    assert dock.calls == 2
-
-    dock("A3")
-    assert dock.calls == 3
+def paid_only(method):
+    def wrapper(self):
+        if self.status != "paid":
+            raise ValueError(f"{method.__name__} needs a paid rental.")
+        return method(self)
+    return wrapper
 
 
-def test_the_result_still_comes_back():
-    """count_calls - counting must not swallow the return value"""
-    @count_calls
-    def dock(serial):
-        return f"{serial} docked"
+class WorkingRental:
+    def __init__(self, bike):
+        self.bike = bike
+        self.status = "reserved"
 
-    assert dock("A1") == "A1 docked"
+    def pay(self):
+        self.status = "paid"
+
+    @paid_only
+    def collect(self):
+        self.status = "collected"
+        return f"{self.bike.serial} collected"
 
 
-def test_two_decorated_functions_count_separately():
-    """count_calls - each decorated function gets its own closure"""
-    @count_calls
-    def dock(serial):
-        return serial
+class RentalWithoutTheGuard(WorkingRental):
+    def collect(self):
+        self.status = "collected"
+        return f"{self.bike.serial} collected"
 
-    @count_calls
-    def release(serial):
-        return serial
 
-    dock("A1")
-    dock("A2")
-    release("A1")
+def collects_then_refuses(method):
+    def wrapper(self):
+        result = method(self)
+        if self.status != "paid":
+            raise ValueError(f"{method.__name__} needs a paid rental.")
+        return result
+    return wrapper
 
-    assert dock.calls == 2
-    assert release.calls == 1
+
+class RentalThatCollectsBeforeRefusing(WorkingRental):
+    @collects_then_refuses
+    def collect(self):
+        self.status = "collected"
+        return f"{self.bike.serial} collected"
+
+
+def your_collect_test(name, rental_class, monkeypatch):
+    """One of the fellow's collect tests, set to run against the given rental class.
+
+    Their file imports Rental from from_scratch. Replacing that name in the
+    loaded file grades the test itself, whatever state their own Rental is in.
+    """
+    spec = importlib.util.spec_from_file_location("your_collect_tests", COLLECT_TESTS)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "Rental", rental_class)
+    test = getattr(module, name, None)
+    assert test is not None, f"Keep the name {name} for your test in {COLLECT_TESTS.name}."
+    return test
+
+
+def test_your_refusal_test_catches_a_rental_without_the_guard(monkeypatch):
+    """Your tests - the refusal test passes on a working rental and fails on one with no guard"""
+    name = "test_collecting_an_unpaid_rental_is_refused"
+
+    your_collect_test(name, WorkingRental, monkeypatch)()
+
+    broken_test = your_collect_test(name, RentalWithoutTheGuard, monkeypatch)
+    # pytest.raises reports a missing error with its own exception, not AssertionError.
+    try:
+        broken_test()
+    except (AssertionError, pytest.fail.Exception):
+        return
+    pytest.fail("Your test passed against a rental whose collect() has no guard, so it would not catch a missing @requires_paid.")
+
+
+def test_your_unchanged_status_test_catches_a_guard_that_runs_the_method_first(monkeypatch):
+    """Your tests - the unchanged-status test passes on a working rental and fails when the guard runs collect() before it raises"""
+    name = "test_a_refused_collect_leaves_the_status_unchanged"
+
+    your_collect_test(name, WorkingRental, monkeypatch)()
+
+    broken_test = your_collect_test(name, RentalThatCollectsBeforeRefusing, monkeypatch)
+    try:
+        broken_test()
+    except (AssertionError, pytest.fail.Exception):
+        return
+    pytest.fail("Your test passed against a rental whose guard runs collect() before raising, so it would not catch a refusal that leaves the status moved.")
