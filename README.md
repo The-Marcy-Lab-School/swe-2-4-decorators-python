@@ -10,7 +10,7 @@ Wrap a function so extra code runs around it, and wrap a method so it refuses to
   - [Syntax to recognize](#syntax-to-recognize)
 - [From Scratch](#from-scratch)
   - [Question 1: `announce`](#question-1-announce)
-  - [Question 2: `requires_paid`](#question-2-requires_paid)
+  - [Question 2: `requires_paid` and `Rental`](#question-2-requires_paid-and-rental)
   - [Question 3: Testing the Collect Guard](#question-3-testing-the-collect-guard)
 - [Modify](#modify)
   - [Question 4: `audit`](#question-4-audit)
@@ -182,7 +182,7 @@ dock("A1")
 `@announce` above a definition is shorthand. It means `dock = announce(dock)` —
 the name `dock` is rebound to whatever `announce` gave back.
 
-### Question 2: `requires_paid`
+### Question 2: `requires_paid` and `Rental`
 
 A rental moves through statuses: `"reserved"`, then `"paid"`, then `"collected"`. A bike may only be collected once it has been paid for, and a refused collection leaves the rental exactly as it was.
 
